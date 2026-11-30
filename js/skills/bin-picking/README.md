@@ -25,7 +25,7 @@ flowchart LR
   CELL --> PL["runPlan, chooseTarget"]
 ```
 
-- One control tick is 1/20 s (10 physics steps of 5 ms). A row is 6 arm joint targets (rad) and the grip, 0 to 1.
+- One control tick is 1/20 s (10 physics steps of 5 ms). A row is 6 arm joint targets (rad) and the grip, 0 to 1. Each arm target moves at most `control.max_joint_speed` × 0.05 s per row (π rad/s, a real arm's joint speed): a farther target is approached at that rate.
 - A try ends at `success`, `wrong_part`, `knocked_out`, `slipped`, `missed`, `timed_out` or (pile scenes) `multi_pick` (`src/rules.js`);
   the time limit is the scene's `meta.config.rules.try_s`.
 
