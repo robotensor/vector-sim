@@ -102,21 +102,8 @@ export class Cell {
     return [...R.arm_actuators.map((a) => d.ctrl[a]), d.ctrl[R.gripper_actuator] / this.cfg.control.gripper_ctrl_max];
   }
 
-  // A row's arm targets move at most control.max_joint_speed (rad/s) x tick_s from the targets in force: the arm moves
-  // no faster than a real one. Scenes without the setting (made before it) take the row as it is.
-  limitRow(ctrl) {
-    const v = Number((this.cfg.control || {}).max_joint_speed);
-    if (!(v > 0)) return ctrl;
-    const { d, R } = this, dq = v * this.meta.tick_s, out = Array.from(ctrl);
-    for (let k = 0; k < 6; k++) {
-      const prev = d.ctrl[R.arm_actuators[k]];
-      out[k] = Math.min(prev + dq, Math.max(prev - dq, out[k]));
-    }
-    return out;
-  }
-
   step(ctrl) {
-    if (ctrl) this.setCtrl(this.limitRow(ctrl));
+    if (ctrl) this.setCtrl(ctrl);
     const { mj, m, d } = this;
     // resets: MuJoCo's automatic reset on a diverged state (time jumps back), counted for the pile rules
     for (let k = 0; k < this.meta.substeps; k++) {
