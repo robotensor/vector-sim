@@ -52,8 +52,8 @@ and `@vector/sim/<file>.js` for each file of `js/skills/bin-picking/src/`. A ski
 
 ## 4. Rounds
 
-What miners run for a round is the git tag `<leaf-id>-r<n>` in vector-miner, vector-env and vector-sim (round 2 of
-`bin-picking-expert` is `bin-picking-expert-r2`). Pins name these tags. No `v<number>` tag is used as a pin. Round 1
+What miners run for a round is the git tag `<leaf-id>-r<n>` in vector-miner, vector-env and vector-sim (round 3 of
+`bin-picking-expert` is `bin-picking-expert-r3`). Pins name these tags. No `v<number>` tag is used as a pin. Round 1
 was `bin-picking-expert-r1` of vector-miner; it installed vector-env and vector-sim at `v0.1.0`.
 
 ## 5. Behaviour

@@ -217,8 +217,8 @@ in browsers.
 
 ## Rounds
 
-What miners run for a round is the git tag `<leaf-id>-r<n>` in vector-miner, vector-env and vector-sim (round 2 of
-`bin-picking-expert` is `bin-picking-expert-r2`; round 1 was `bin-picking-expert-r1` of vector-miner, which installed
+What miners run for a round is the git tag `<leaf-id>-r<n>` in vector-miner, vector-env and vector-sim (round 3 of
+`bin-picking-expert` is `bin-picking-expert-r3`; round 1 was `bin-picking-expert-r1` of vector-miner, which installed
 vector-env and vector-sim at `v0.1.0`). An expert that plans with vector-sim builds against the tag of its
 round (the vector-miner example's Dockerfile does, through `VECTOR_SIM_REF`), so the same rows give the same states.
 
