@@ -25,7 +25,8 @@ flowchart LR
   CELL --> PL["runPlan, chooseTarget"]
 ```
 
-- One control tick is 1/20 s (10 physics steps of 5 ms). A row is 6 arm joint targets (rad) and the grip, 0 to 1.
+- One control tick is 1/20 s (10 physics steps of 5 ms). A row is 6 arm joint targets (rad) and the grip, 0 to 1. In a
+  scene with `control.max_joint_speed`, each arm target moves at most that speed × 0.05 s per row (`limitTargets`).
 - A try ends at `success`, `wrong_part`, `knocked_out`, `slipped`, `missed`, `timed_out` or (pile scenes) `multi_pick` (`src/rules.js`);
   the time limit is the scene's `meta.config.rules.try_s`.
 
@@ -62,7 +63,7 @@ flowchart LR
 |---|---|
 | `cell.m`, `cell.d` | the MuJoCo model and data; `cell.d.xpos[3*b .. 3*b+2]` is the world position of body `b`, `cell.d.qpos`, `cell.d.qvel` the state |
 | `cell.meta` | the scene's `meta`: `parts[i]` (`body`, `qpos`, `dof`, `radius`, `type`), `robot`, `crate`, `camera`, `tick_s` (0.05), `substeps` (10) |
-| `cell.cfg` | `meta.config`: `rules` (below), `control` (`hz` 20, `gripper_ctrl_max` 255, `closed_driver` 0.72) |
+| `cell.cfg` | `meta.config`: `rules` (below), `control` (`hz` 20, `gripper_ctrl_max` 255, `closed_driver` 0.72, optionally `max_joint_speed`: rad/s, 6 numbers or one for every joint) |
 | `cell.R` | `meta.robot`: `q0` (home pose), `joint_range` (6 `[lo, hi]`, rad), `tcp_site`, actuator and qpos indexes |
 | `cell.n`, `cell.active[i]` | number of parts; 1 while part `i` is in the scene (0 once taken away or parked) |
 | `cell.crate` | `{ kind, x, y, cos, sin, ix, iy, floor, rim }`: bin centre, yaw, inner half sizes, floor and rim heights (m) |
@@ -80,6 +81,11 @@ flowchart LR
 A row is `[q1, …, q6, grip]`: 6 arm joint position targets (rad, clamped to `joint_range`) and the grip target 0 to
 1 (`grip × 255` to the gripper actuator). The arm follows the targets through position servos, so a far target is
 reached as fast as the torque allows; interpolate between poses yourself. An empty close takes about 6 ticks.
+
+In a scene whose `control` has `max_joint_speed`, `cell.step(row)` first clamps each arm target to its actuator range,
+then moves it at most `max_joint_speed[k] × tick_s` from the target in force (`limitTargets(prev, row, speeds, tickS,
+ranges)`, `jointSpeeds(cfg)`): a farther target is approached at that rate, and the arm moves no faster than the real
+one. The grip is not limited. A scene without it takes the row as it is.
 
 ### Episode
 

@@ -64,6 +64,9 @@ and `simPin()` before and after. Each skill's spec lists what must stay byte-ide
 `meta.fill.bury.undo_failed` (0.2.0) only acts when a bury's last try fails: a scene without it, and a scene whose
 bury succeeded, fills to the same state as before.
 
+`meta.config.control.max_joint_speed` only acts on a scene that has it: a scene without it gives the same states,
+hashes and verdicts as before for the same rows.
+
 ## 6. Tests
 
 ```bash

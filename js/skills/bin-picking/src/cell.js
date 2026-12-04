@@ -14,6 +14,30 @@ export function yawCosSin(c) {
   return [Math.cos(c.yaw), Math.sin(c.yaw)];
 }
 
+/** The arm's joint speed limits (rad/s, 6 numbers) of a scene config, from `control.max_joint_speed` (6 numbers, or one
+ * for every joint); null when the config has none (no limit). */
+export function jointSpeeds(cfg) {
+  const v = (cfg && cfg.control || {}).max_joint_speed;
+  if (v === undefined || v === null) return null;
+  const a = Array.isArray(v) ? v.map(Number) : Array(6).fill(Number(v));
+  if (a.length !== 6 || !a.every((x) => Number.isFinite(x) && x > 0)) throw new Error(`control.max_joint_speed must be a number above 0 or 6 of them, got ${JSON.stringify(v)}`);
+  return a;
+}
+
+/** A row's 6 arm targets as a speed-limited arm takes them: each clamped to its `ranges[k]` ([lo, hi] or null), then
+ * at most `speeds[k] * tickS` from `prev[k]` (the targets in force). The grip and anything after it are unchanged. */
+export function limitTargets(prev, row, speeds, tickS, ranges) {
+  const out = Array.from(row);
+  for (let k = 0; k < 6; k++) {
+    const r = ranges && ranges[k];
+    let x = r ? Math.min(r[1], Math.max(r[0], out[k])) : out[k];
+    const dq = speeds[k] * tickS;
+    x = Math.min(prev[k] + dq, Math.max(prev[k] - dq, x));
+    out[k] = x === 0 ? 0 : x;
+  }
+  return out;
+}
+
 export class Cell {
   constructor(mj, model, scene) {
     this.mj = mj;
@@ -102,8 +126,23 @@ export class Cell {
     return [...R.arm_actuators.map((a) => d.ctrl[a]), d.ctrl[R.gripper_actuator] / this.cfg.control.gripper_ctrl_max];
   }
 
+  /** The actuator ranges of the 6 arm targets ([lo, hi], or null where the actuator is not limited). */
+  armRanges() {
+    const { m, R } = this, cr = m.actuator_ctrlrange, on = m.actuator_ctrllimited;
+    return R.arm_actuators.map((a) => (on[a] ? [cr[2 * a], cr[2 * a + 1]] : null));
+  }
+
+  // A row's arm targets move at most control.max_joint_speed x tick_s from the targets in force (limitTargets): the arm
+  // moves no faster than the real one. Scenes without the setting take the row as it is.
+  limitRow(ctrl) {
+    if (this._speeds === undefined) this._speeds = jointSpeeds(this.cfg);
+    if (!this._speeds) return ctrl;
+    const { d, R } = this;
+    return limitTargets(R.arm_actuators.map((a) => d.ctrl[a]), ctrl, this._speeds, this.meta.tick_s, this.armRanges());
+  }
+
   step(ctrl) {
-    if (ctrl) this.setCtrl(ctrl);
+    if (ctrl) this.setCtrl(this.limitRow(ctrl));
     const { mj, m, d } = this;
     // resets: MuJoCo's automatic reset on a diverged state (time jumps back), counted for the pile rules
     for (let k = 0; k < this.meta.substeps; k++) {

@@ -1,4 +1,4 @@
-export { Cell } from './cell.js';
+export { Cell, jointSpeeds, limitTargets } from './cell.js';
 export { Camera, observe, obsBytes, obsHash, segBytes, segDtype } from './obs.js';
 export { Episode, CTRL, LOG_FORMAT, fillPlan } from './episode.js';
 export { replay, replayUnit } from './replay.js';
