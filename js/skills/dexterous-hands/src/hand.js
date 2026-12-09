@@ -137,7 +137,15 @@ export function shapeFromLandmarks(frames, handLength) {
 
 export const canonicalShape = (handLength = HAND_LENGTH.default) => shapeFromLandmarks([CANON], handLength);
 
-/** Why a shape cannot drive the hand, or null. Bounds: length, and every bone and knuckle near the canonical hand. */
+/** A finger's length over the canonical finger's (open bounds), and a bone's part of its finger. */
+export const FINGER_RATIO = [0.7, 1.35];
+export const BONE_PART = [0.15, 0.55];
+
+/**
+ * Why a shape cannot drive the hand, or null. Bounds: the length; each finger's length near the canonical finger's;
+ * each bone's part of its finger (a tracker's 3D landmarks do not keep anatomical bone ratios); each knuckle near the
+ * canonical one.
+ */
 export function shapeProblem(shape) {
   if (!shape || typeof shape !== 'object') return 'no hand shape';
   for (const f of FINGERS) {
@@ -151,9 +159,11 @@ export function shapeProblem(shape) {
   const ref = canonicalShape(L), k = L / HAND_LENGTH.default;
   for (const f of FINGERS) {
     const s = shape[f], c = ref[f];
+    const fl = s.seg[0] + s.seg[1] + s.seg[2], r = fl / (c.seg[0] + c.seg[1] + c.seg[2]);
+    if (!(r > FINGER_RATIO[0] && r < FINGER_RATIO[1])) return `hand shape: ${f} is out of proportion`;
     for (let i = 0; i < 3; i++) {
-      const r = s.seg[i] / c.seg[i];
-      if (!(r > 0.65 && r < 1.5)) return `hand shape: ${f} bone ${i + 1} is out of proportion`;
+      const q = s.seg[i] / fl;
+      if (!(q > BONE_PART[0] && q < BONE_PART[1])) return `hand shape: ${f} bone ${i + 1} is out of proportion`;
     }
     if (norm(sub(s.base, c.base)) > 0.03 * k) return `hand shape: ${f} knuckle is out of place`;
     const rn = norm(s.rest);

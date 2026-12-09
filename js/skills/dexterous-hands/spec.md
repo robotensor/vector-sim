@@ -38,9 +38,10 @@ from primitives.
   +z = x × y (back of the hand). Landmarks: 0 wrist; thumb 1–4; index 5–8; middle 9–12; ring 13–16; pinky 17–20.
 - 21 joints: thumb `cmc_abd cmc_flex cmc_twist mcp ip`, each finger `abd mcp pip dip`; ranges in `RANGES`.
 - A shape is `{ <finger>: { base: [3], rest: [3], seg: [3] } }` in metres, rounded to 0.01 mm. Its length (wrist to the
-  middle tip along the bones) is 0.15–0.22 m. `shapeProblem(shape)` refuses a shape whose bones are outside 0.65–1.5 ×
-  the canonical hand of its length, whose knuckles are more than 3 cm × length/0.185 from the canonical ones, or whose
-  rest directions differ from the rules (fingers in the palm plane, the thumb's fixed).
+  middle tip along the bones) is 0.15–0.22 m. `shapeProblem(shape)` refuses a shape with a finger outside 0.7–1.35 ×
+  the canonical finger of its length (`FINGER_RATIO`), a bone outside 15–55 % of its finger (`BONE_PART`), a knuckle
+  more than 3 cm × length/0.185 from the canonical one, or rest directions that differ from the rules (fingers in the
+  palm plane, the thumb's fixed).
 - The simulated hand: a free palm body `h_palm` (gravity compensated), capsule bones, position servos per joint with
   force limits (`KP`, `FMAX` in `hand.js`), contact type 2 (no self-collision).
 
