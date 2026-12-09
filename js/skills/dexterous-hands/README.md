@@ -20,6 +20,7 @@ play.clutch(true);
 - `drawScene(task, seed)`: tasks `relocate`, `flip_mug`, `open_door`.
 - `HandWorld`: the physics of one scene; `step(row)` runs one 20 ms tick.
 - `Mapper`: tracking frames to rows (palm position, palm rotation, 21 finger targets).
-- `verify(mj, job)`: replays a log and checks it (spec section 6). `bin/verify.mjs` reads one job from stdin.
+- `verify(mj, job)`: replays a log and checks it (spec section 6). `bin/verify.mjs` reads one job from stdin;
+  `bin/serve.mjs` answers one JSON request per line (pin, draw, setup, xml, verify).
 
 Tests: `npm test` in `js/`.

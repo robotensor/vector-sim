@@ -19,6 +19,7 @@ from primitives.
 | `src/node.js` | Node only: `mujoco()`, `PIN_FILES`, `simPin()` |
 | `src/index.js` | the exports of the engine |
 | `bin/verify.mjs` | one verify job (JSON) on stdin → the verdict (JSON) on stdout |
+| `bin/serve.mjs` | one JSON request per stdin line (`pin`, `draw`, `setup`, `xml`, `verify`) → one JSON answer per stdout line |
 | `test/` | tests (`npm test` in `js/`) |
 
 ## 2. Determinism
