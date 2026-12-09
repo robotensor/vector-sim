@@ -13,7 +13,7 @@ repository; each skill's engine has its own spec next to its code (`js/skills/<s
 | `scripts/setup.sh` | `npm ci` in `js/` |
 | `README.md`, `spec.md`, `LICENSE`, `.nvmrc`, `.gitignore` | the repository |
 
-Skills: `bin-picking` (`js/skills/bin-picking/`).
+Skills: `bin-picking` (`js/skills/bin-picking/`), `dexterous-hands` (`js/skills/dexterous-hands/`).
 
 There is no `js/src/`, `js/bin/`, `js/tools/` and no test file directly in `js/skills/`. Shared files name no
 skill, except the compatibility entries of `js/package.json` (section 2).
