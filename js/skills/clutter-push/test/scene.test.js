@@ -100,3 +100,10 @@ test('simPin() names the skill and the pinned files', () => {
   assert.equal(pin.code, h.digest('hex'));
   assert.match(pin.wasm, /^[0-9a-f]{64}$/);
 });
+
+test('a scene without its table does not load', { skip: SKIP }, async () => {
+  const sc = scene();
+  delete sc.meta.table;
+  const mj = await mujoco();
+  assert.throws(() => Cell.create(mj, bundleFiles(ASSETS, sc).files, sc), /no table/);
+});

@@ -1,7 +1,7 @@
 # vector-sim: clutter-push engine spec
 
-The clutter-push cell engine: the UR10e arm with its 2-finger gripper, the table, a crate and one layer of parts on
-the crate floor, simulated by `@mujoco/mujoco` (single-thread wasm). One part is the target: it is pushed and turned
+The clutter-push cell engine: the UR10e arm with its 2-finger gripper and an open table with 4, 8 or 12 parts
+lying flat on it, simulated by `@mujoco/mujoco` (single-thread wasm). One part is the target: it is pushed and turned
 to a goal pose, never grasped. Browsers, vector-env and the replay verifier run this code. Skill id `clutter-push`.
 
 The files were copied from the bin-picking engine and trimmed; the two engines share no file and the bin-picking
@@ -15,7 +15,7 @@ engine does not change.
 | `src/node.js` | Node only: `SKILL`, `mujoco()`, `bundleFiles(dir, scene)`, `inside(root, p)`, `PIN_FILES`, `simPin()` |
 | `src/bundle.js` | Node only: `MISSING`, `envDir()`, `pinnedVersion(dir)`, `findBundle()` (section 3) |
 | `src/index.js` | the engine's exports (`@vector/sim/skills/clutter-push/src/index.js`) |
-| `test/*.test.js`, `test/helpers.js`, `test/fixtures/` | tests; `fixtures/scenes.json` (scenes made by vector-env from seeds 2, 4 and 6), `fixtures/logs.json` (recorded logs, section 7) |
+| `test/*.test.js`, `test/helpers.js`, `test/fixtures/` | tests; `fixtures/scenes.json` (scenes made by vector-env from seeds 3, 4, 5 and 6: 4, 8, 12 and 4 parts), `fixtures/logs.json` (recorded logs, section 7) |
 | `README.md` | the engine's API |
 
 There is no `bin/`: vector-env runs the processes (its `js/skills/clutter-push/bin/`).
@@ -41,8 +41,9 @@ A scene is `{ scene_id, xml, meta, checkpoint, state_hash, target, goal }` (vect
 `skills/clutter-push/spec.md`). The engine reads:
 
 - `meta.parts[i]` (`body`, `qpos`, `dof`, `hull_geoms`), `meta.robot` (`q0`, `arm_*`, `gripper_*`, `driver_qpos`,
-  `tcp_site`, `joint_range`, `gripper_bodies`, `robot_bodies`, `pad_left`, `pad_right`), `meta.crate` (`pos`, `quat`
-  or `yaw`, `inner_half`, `floor_z`, `rim_z`), `meta.tick_s`, `meta.substeps`, `meta.nbody`;
+  `tcp_site`, `joint_range`, `gripper_bodies`, `robot_bodies`, `pad_left`, `pad_right`), `meta.table` (`x` and `y`:
+  the table top's sides as `[min, max]` in m, `z`: its surface; the xml's geom `table` is the top),
+  `meta.tick_s`, `meta.substeps`, `meta.nbody`; a scene without `meta.table` does not load;
 - `meta.config`: `control` (`hz`, `gripper_ctrl_max`, `closed_driver`, optionally `max_joint_speed`), `rules`
   (section 5);
 - `meta.fill`: `mode` `place`, `spawns` (`part`, `pos`, `quat`, each part once), `settle_max_ticks`, `rest_speed`,
@@ -63,7 +64,7 @@ its default (`RULE_DEFAULTS`). The try's time limit is `rules.try_s` (vector-env
 
 | key | default | meaning |
 |---|---|---|
-| `try_s` | 120 | time limit of a try (s) |
+| `try_s` | 60 | time limit of a try (s) |
 | `pos_tol` | 0.05 | largest distance (m) of the target's footprint centre from the goal's, in xy |
 | `yaw_tol` | 0.1 | largest yaw error (rad), modulo 2 pi / `sym` |
 | `flat_tol` | 0.2 | largest tilt (rad) of the target's up axis at the goal |
@@ -72,8 +73,7 @@ its default (`RULE_DEFAULTS`). The try's time limit is `rules.try_s` (vector-env
 | `lift_dz` | 0.015 | `lifted` once the target's centre of mass is higher than at the start of the try by more (m) |
 | `pinch_cos` | -0.5 | `pinched` when the cosine between the two pads' contact normals is at most this |
 | `disturb_m` | 0.03 | `disturbed` once another part's centre of mass is farther (m, 3D) from its start |
-| `inside_above_rim` | 0.6 | a part is in the crate while its centre is inside the walls, from floor - 0.01 m to rim + this |
-| `crate_hit_force` | 75 | `crate_hits`: ticks with a robot-vs-crate/table contact force above this (N) |
+| `table_hit_force` | 75 | `table_hits`: ticks with a robot-vs-table contact force above this (N) |
 
 Each tick, in this order (the first that holds ends the try):
 
@@ -82,20 +82,22 @@ Each tick, in this order (the first that holds ends the try):
    tick, from opposite sides: the cosine between the sums of their contact normals (pointing into the target) is at
    most `pinch_cos`. Both pads on the same face (a push with the closed fingers) is no pinch.
 3. `lifted`: the target's centre of mass is more than `lift_dz` above where it was at the start of the try.
-4. `disturbed`: a part (the target too) is no longer in the crate; or another part's centre of mass moved more than
-   `disturb_m` from where it was at the start of the try (`part` names the first such part).
-5. `success`: the target's footprint centre is within `pos_tol` of the goal, its yaw error (modulo 2 pi / `sym`)
+4. `dropped`: a part (the target too) is off the table: its centre of mass is outside the table top's `x` or `y`
+   sides or below its surface `z` (`part` names the first such part).
+5. `disturbed`: another part's centre of mass moved more than `disturb_m` from where it was at the start of the try
+   (`part` names the first such part).
+6. `success`: the target's footprint centre is within `pos_tol` of the goal, its yaw error (modulo 2 pi / `sym`)
    within `yaw_tol`, its up axis within `flat_tol` of vertical and it is at rest, for `hold_s` in a row (the tick it
    first holds counts as 0).
-6. `timed_out`: `try_s` passed, or the player gave up (`detail` `gave up`).
+7. `timed_out`: `try_s` passed, or the player gave up (`detail` `gave up`).
 
-`OUTCOMES` is `success, lifted, pinched, disturbed, timed_out`; `FAILURES` the last four; `PHYSICS_ERROR`
+`OUTCOMES` is `success, lifted, pinched, dropped, disturbed, timed_out`; `FAILURES` the last five; `PHYSICS_ERROR`
 `physics_error`.
 
 The yaw and tilt tests use only `+ - * /` and `Math.sqrt` (the cosine of the tolerances by `cosSeries`, a Taylor
 series), so every JavaScript engine gives the same verdicts. The metrics may use other functions.
 
-A verdict is `{ outcome, t, part, detail }` and the metrics: `tcp_path_m`, `joint_path_rad`, `crate_hits`,
+A verdict is `{ outcome, t, part, detail }` and the metrics: `tcp_path_m`, `joint_path_rad`, `table_hits`,
 `max_move_m` (the largest move of another part), `max_lift_m` (the target's largest rise), `goal_dist_m` and
 `goal_yaw_rad` (distance and yaw error, modulo the symmetry, at the verdict).
 
@@ -106,7 +108,7 @@ A verdict is `{ outcome, t, part, detail }` and the metrics: `tcp_path_m`, `join
   target in force (`limitTargets`), as in the bin-picking engine.
 - `Episode`: `beginFill()` / `fillStep()` put every part at its spawn pose at once and step with the arm held at
   `q0`, grip open, until the parts are slower than `rest_speed` for `rest_ticks` ticks or `settle_max_ticks` ticks
-  passed; `fill.outside` lists the parts that ended outside the crate (vector-env refuses such scenes).
+  passed; `fill.outside` lists the parts that ended off the table (vector-env refuses such scenes).
   `sealSetup()` snapshots the state: `checkpoint()` (`{ state, active, ticks, tries }`) and `cell.hash()` are the
   scene's `checkpoint` and `state_hash`. `restoreCheckpoint(cp)` (or `Episode.restoreCheckpoint(cell, cp)`) puts a
   cell back there. `beginTry(target)` (the scene's target only), then `stepTry(row, giveUp = false)` per tick returns
@@ -133,12 +135,31 @@ play is one try, checked with `replayRows`.
 
 - `scene.test.js`: the fill reproduces each fixture scene's checkpoint and state hash; the goal marker does not
   collide; a recorded log replays to the same per-tick hashes in two cells; the probe; the row hash and chain
-  vectors; `simPin()`.
-- `rules.test.js`: each rule fires on its recorded log (`success`, `lifted`, `pinched`, `disturbed`, `timed_out`),
-  with the recorded per-10-tick hashes, verdict tick and final hash; the success log on the scene's own goal does not
-  succeed; a rule setting changes the verdict; `physics_error`; the monitor on synthetic ticks (hold time, yaw
-  modulo the symmetry, pinch sides, lift, disturb, crate exit, time limit).
-- The recorded logs are fixed rows (a straight push with the closed fingers that wedges under the target, one that
-  drives another part, one whose end pose is the crafted goal of the success log, a descent with open fingers then a
-  close, the arm held still). The success log's scene has a crafted goal (`goal` in the log): the pose the push leaves
-  the target in, 1 cm and 0.03 rad off.
+  vectors; `simPin()`; a scene without `meta.table` does not load.
+- `rules.test.js`: each rule fires on its recorded log (`success`, `lifted`, `pinched`, `dropped`, `disturbed`,
+  `timed_out`), with the recorded per-10-tick hashes, verdict tick and final hash; the success log on the scene's own
+  goal does not succeed; a rule setting changes the verdict; `physics_error`; the monitor on synthetic ticks (hold
+  time, yaw modulo the symmetry, pinch sides, lift, a fall off the table, disturb, table hits, time limit).
+- The recorded logs are fixed rows of straight tool moves: a push with the closed fingers whose end pose is the
+  crafted goal of the success log (`goal` in the log), an open-finger descent onto the target then a close and a rise
+  that tips it up (`lifted`), an open-finger descent around the target then a close (`pinched`), a long push off the
+  table's edge (`dropped`), a push of another part (`disturbed`), the arm held still with `try_s` 3 (`timed_out`).
+
+## 9. The task against DAPL
+
+The task follows the tabletop setting of DAPL (non-prehensile rearrangement of a target in clutter, arXiv
+2603.09882). The same: an open table; 4, 8 or 12 objects; the target starts in a central region of 0.3 m x 0.6 m
+(x ± 0.15 m, y ± 0.3 m about its centre); the goal is at least 0.15 m from the start, at any yaw; success is the
+target within 0.05 m and 0.1 rad of its goal; a try ends when an object falls off the table. The differences:
+
+- The objects are parts of the asset bundle's library (machined, moulded, turned and sheet parts, about 80–280 mm),
+  lying flat on a face; the target is one that passed a push test: pushed straight from four sides and off-centre
+  from two, it stays on its face, moves the way it is pushed and stops soon after.
+- The central region is centred 0.75 m in front of the arm's base; the goal is on the table, within the arm's reach
+  and clear of the other parts' footprints.
+- The target's yaw is compared modulo its symmetry; at the goal it must lie flat as at the start and be at rest for
+  0.5 s.
+- A try also ends as a failure when the target is grasped (`pinched`) or lifted (`lifted`), or another part moves
+  more than 30 mm (`disturbed`).
+- A try lasts at most 60 s now; one try per play, from the scene's checkpoint.
+- The arm is driven one row of joint targets per tick (20 Hz).

@@ -1,7 +1,7 @@
 # clutter-push engine
 
-The clutter-push cell engine of vector-sim: the UR10e arm with its 2-finger gripper over a crate with one layer of
-parts, simulated by MuJoCo compiled to WebAssembly (`@mujoco/mujoco` 4.0.1). One part is the target: push and turn it
+The clutter-push cell engine of vector-sim: the UR10e arm with its 2-finger gripper over an open table with parts lying
+on it, simulated by MuJoCo compiled to WebAssembly (`@mujoco/mujoco` 4.0.1). One part is the target: push and turn it
 to its goal pose among the others, without grasping it. The console in the browser and the replay verifier run the
 same JavaScript on the same `.wasm`, so equal rows give bit-equal states.
 
@@ -21,9 +21,8 @@ import { mujoco, bundleFiles, simPin } from '@vector/sim/skills/clutter-push/src
 
 ## The task
 
-- The crate (now the shallow `xs` crate of the bundle) holds 6–15 parts lying flat on its floor, settled by the physics. One of them
-  is the target; its goal pose (x, y and yaw on the crate floor) is shown by a green copy of it, `goal_marker`, that
-  collides with nothing.
+- The table holds 4, 8 or 12 parts lying flat, settled by the physics. One of them is the target; its goal pose (x, y
+  and yaw on the table) is shown by a green copy of it, `goal_marker`, that collides with nothing.
 - A play is one try from the scene's checkpoint. Each tick (1/20 s) takes a row: 6 arm joint targets (rad) and the
   grip, 0 (open) to 1 (closed).
 - The try ends at the first of:
@@ -32,9 +31,10 @@ import { mujoco, bundleFiles, simPin } from '@vector/sim/skills/clutter-push/src
 |---|---|
 | `pinched` | both finger pads press the target from opposite sides in the same tick (a grasp) |
 | `lifted` | the target's centre of mass rises more than 15 mm above where it started |
-| `disturbed` | another part moves more than 30 mm from where it started, or any part leaves the crate |
+| `dropped` | a part (the target too) falls off the table: its centre of mass leaves the table top's sides or goes below its surface |
+| `disturbed` | another part moves more than 30 mm from where it started |
 | `success` | the target's footprint centre is within 50 mm of the goal, its yaw within 0.1 rad (modulo its symmetry), it lies flat and at rest, for 0.5 s |
-| `timed_out` | the time limit passed (now 120 s), or the player gave up |
+| `timed_out` | the time limit passed (now 60 s), or the player gave up |
 | `physics_error` | the simulation diverged and MuJoCo reset it |
 
 These numbers are the scene's settings now (`meta.config.rules`); each scene carries its own.
@@ -56,7 +56,7 @@ These numbers are the scene's settings now (`meta.config.rules`); each scene car
 | `PushMonitor`, `RULE_DEFAULTS`, `OUTCOMES`, `FAILURES`, `PHYSICS_ERROR` | the rules (`src/rules.js`) |
 | `simPin()` (`node.js`) | `{ skill, sim, code, mujoco, wasm }`: two runtimes with the same pin step the same rows to the same states |
 
-The metrics of a verdict: `tcp_path_m`, `joint_path_rad`, `crate_hits`, `max_move_m` (the largest move of another
+The metrics of a verdict: `tcp_path_m`, `joint_path_rad`, `table_hits`, `max_move_m` (the largest move of another
 part), `max_lift_m`, `goal_dist_m`, `goal_yaw_rad`.
 
 ```mermaid

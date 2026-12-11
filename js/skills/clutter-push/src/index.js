@@ -1,4 +1,4 @@
-export { Cell, jointSpeeds, limitTargets, yawCosSin, CRATE_HIT_FORCE } from './cell.js';
+export { Cell, jointSpeeds, limitTargets, TABLE_HIT_FORCE } from './cell.js';
 export { Episode, CTRL, fillPlan } from './episode.js';
 export { PushMonitor, FAILURES, OUTCOMES, PHYSICS_ERROR, RULE_DEFAULTS, ruleSettings, goalState, cosSeries } from './rules.js';
 export { fnv64, f64ToB64, b64ToF64, b64encode, b64decode } from './hash.js';

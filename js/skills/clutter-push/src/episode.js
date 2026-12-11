@@ -5,8 +5,8 @@ export const CTRL = 7;
 
 const FILL_DEFAULTS = { settle_max_ticks: 120, rest_speed: 0.01, rest_ticks: 6 };
 
-/** The fill schedule of a scene (`meta.fill`, mode `place`): every part put at its pose at once, then the cell settles
- * until the parts are slower than `rest_speed` for `rest_ticks` ticks, or `settle_max_ticks` passed. */
+/** The fill schedule of a scene (`meta.fill`, mode `place`): every part put at its pose at once, then the cell
+ * settles until the parts are slower than `rest_speed` for `rest_ticks` ticks, or `settle_max_ticks` passed. */
 export function fillPlan(meta) {
   const F = meta.fill || {}, S = F.spawns;
   const bad = () => new Error('scene fill schedule is malformed: recompose the scene with this vector-sim');
@@ -73,7 +73,7 @@ export class Episode {
     this.phase = 'fill';
   }
 
-  // One tick of the fill; true once it is done (`fill.outside`: the parts that ended outside the crate).
+  // One tick of the fill; true once it is done (`fill.outside`: the parts that ended off the table).
   fillStep() {
     const f = this.fill, c = this.cell, F = f.F;
     if (f.k === 0) {
@@ -84,7 +84,7 @@ export class Episode {
     f.k++;
     f.rest = c.maxPartSpeed() < F.rest_speed ? f.rest + 1 : 0;
     if (f.rest < F.rest_ticks && f.k < F.settle_max_ticks) return false;
-    for (let i = 0; i < c.n; i++) if (c.active[i] && !c.inside(i)) f.outside.push(i);
+    for (let i = 0; i < c.n; i++) if (c.active[i] && !c.onTable(i)) f.outside.push(i);
     f.hash = c.hash();
     f.done = true;
     this.phase = 'setup';
@@ -103,7 +103,7 @@ export class Episode {
     if (this.phase === 'setup') this.sealSetup();
     if (this.phase !== 'ready') throw new Error(`a try cannot start now (${this.phase})`);
     const c = this.cell;
-    if (!(Number.isInteger(target) && target >= 0 && target < c.n && c.active[target])) throw new Error('the target is not a part in the crate');
+    if (!(Number.isInteger(target) && target >= 0 && target < c.n && c.active[target])) throw new Error('the target is not a part of the scene');
     const first = c.tick(0, target);
     this.cur = { i: this.tries++, target, ticks: 0, verdict: null, mon: new PushMonitor(first, c.monitorOptions(target)) };
     this.phase = 'try';

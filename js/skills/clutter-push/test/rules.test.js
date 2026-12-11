@@ -4,7 +4,7 @@ import { mujoco, bundleFiles } from '../src/node.js';
 import { Cell, Episode, PushMonitor, OUTCOMES, FAILURES, PHYSICS_ERROR, cosSeries, goalState, replayRows, decodeRows } from '../src/index.js';
 import { ASSETS, SKIP, scene, log, sceneOf } from './helpers.js';
 
-const CASES = ['success', 'lifted', 'pinched', 'disturbed', 'timed_out'];
+const CASES = ['success', 'lifted', 'pinched', 'dropped', 'disturbed', 'timed_out'];
 
 async function cellOf(sc) {
   const mj = await mujoco();
@@ -12,7 +12,7 @@ async function cellOf(sc) {
 }
 
 test('the outcomes', () => {
-  assert.deepEqual(OUTCOMES, ['success', 'lifted', 'pinched', 'disturbed', 'timed_out']);
+  assert.deepEqual(OUTCOMES, ['success', 'lifted', 'pinched', 'dropped', 'disturbed', 'timed_out']);
   assert.deepEqual(FAILURES, OUTCOMES.slice(1));
   assert.equal(PHYSICS_ERROR, 'physics_error');
 });
@@ -94,11 +94,11 @@ test('a try runs only on the scene\'s target', { skip: SKIP }, async () => {
 const P = { target: 0, ref: [0, 0, 0], axis: [1, 0, 0], up: [0, 0, 1], sym: 1, goal: { x: 0, y: 0, cos: 1, sin: 0 } };
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 function tick(t, o = {}) {
-  return { t, com: Float64Array.from(o.com || [0, 0, 0.01, 0.2, 0, 0.01]), inside: Uint8Array.from(o.inside || [1, 1]),
+  return { t, com: Float64Array.from(o.com || [0, 0, 0.01, 0.2, 0, 0.01]), onTable: Uint8Array.from(o.onTable || [1, 1]),
            pos: o.pos || [0, 0, 0.01], mat: o.mat || I, vel: o.vel || [0, 0, 0, 0, 0, 0], left: !!o.left, right: !!o.right,
-           squeeze: o.squeeze ?? 1, crateF: 0, giveUp: !!o.giveUp, tcp: [0, 0, 0.5], q: new Float64Array(6), resets: 0 };
+           squeeze: o.squeeze ?? 1, tableF: o.tableF || 0, giveUp: !!o.giveUp, tcp: [0, 0, 0.5], q: new Float64Array(6), resets: 0 };
 }
-const mon = (rules = {}, push = P) => new PushMonitor(tick(0), { target: 0, push, rules: { try_s: 5, ...rules }, tryS: 5, crateHitForce: 75 });
+const mon = (rules = {}, push = P) => new PushMonitor(tick(0), { target: 0, push, rules: { try_s: 5, ...rules }, tryS: 5, tableHitForce: 75 });
 const rot = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
 
 test('success: on the goal, at rest, for hold_s', () => {
@@ -137,14 +137,20 @@ test('pinched: both pads from opposite sides; the same side is a push', () => {
   assert.equal(mon().update(tick(0.05, { left: true, right: true, squeeze: -0.6 })).outcome, 'pinched');
 });
 
-test('lifted, disturbed, timed_out', () => {
+test('lifted, dropped, disturbed, timed_out', () => {
   assert.equal(mon().update(tick(0.05, { com: [0, 0, 0.0249, 0.2, 0, 0.01] })), null);
   assert.equal(mon().update(tick(0.05, { com: [0, 0, 0.0251, 0.2, 0, 0.01] })).outcome, 'lifted');
   assert.equal(mon().update(tick(0.05, { com: [0.5, 0, 0.01, 0.229, 0, 0.01] })), null);
   const d = mon().update(tick(0.05, { com: [0, 0, 0.01, 0.231, 0, 0.01] }));
   assert.deepEqual([d.outcome, d.part], ['disturbed', 1]);
-  const o = mon().update(tick(0.05, { inside: [0, 1] }));
-  assert.deepEqual([o.outcome, o.part, o.detail], ['disturbed', 0, 'the target left the crate']);
+  const o = mon().update(tick(0.05, { onTable: [0, 1] }));
+  assert.deepEqual([o.outcome, o.part, o.detail], ['dropped', 0, 'the target fell off the table']);
+  const f = mon().update(tick(0.05, { onTable: [1, 0], com: [0, 0, 0.01, 0.5, 0, -0.2] }));
+  assert.deepEqual([f.outcome, f.part, f.detail], ['dropped', 1, 'part 1 fell off the table']);
+  const m = mon();
+  assert.equal(m.update(tick(0.05, { tableF: 80 })), null);
+  assert.equal(m.update(tick(0.1, { tableF: 10 })), null);
+  assert.equal(m.metrics().table_hits, 1);
   const t = mon();
   let v = null;
   for (let k = 1; !v; k++) v = t.update(tick(k * 0.05, { pos: [0.2, 0, 0.01] }));

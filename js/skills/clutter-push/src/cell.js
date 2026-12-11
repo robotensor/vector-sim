@@ -1,19 +1,8 @@
 import { fnv64 } from './hash.js';
 
 const STATE = 'mjSTATE_INTEGRATION';
-// crate_hits: a tick counts when a robot-vs-crate/table contact pushes harder than this (N), unless rules.crate_hit_force
-export const CRATE_HIT_FORCE = 75;
-
-/** The crate's yaw cosine and sine from its quaternion with exact arithmetic (no Math.cos). */
-export function yawCosSin(c) {
-  const q = c.quat;
-  if (Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && q[1] === 0 && q[2] === 0) {
-    const n = q[0] * q[0] + q[3] * q[3];
-    if (n > 0.5 && n < 2) return [(q[0] * q[0] - q[3] * q[3]) / n, (2 * q[0] * q[3]) / n];
-  }
-  if (!c.yaw) return [1, 0];
-  return [Math.cos(c.yaw), Math.sin(c.yaw)];
-}
+// table_hits: a tick counts when a robot-vs-table contact pushes harder than this (N), unless rules.table_hit_force
+export const TABLE_HIT_FORCE = 75;
 
 /** The arm's joint speed limits (rad/s, 6 numbers) of a scene config, from `control.max_joint_speed` (6 numbers, or one
  * for every joint); null when the config has none (no limit). */
@@ -39,8 +28,8 @@ export function limitTargets(prev, row, speeds, tickS, ranges) {
   return out;
 }
 
-/** The clutter-push cell: the UR10e arm with its 2-finger gripper, the table, the crate and one layer of parts, one of
- * them the target (`meta.push`). */
+/** The clutter-push cell: the UR10e arm with its 2-finger gripper, the open table and the parts lying on it, one
+ * of them the target (`meta.push`). */
 export class Cell {
   constructor(mj, model, scene) {
     this.mj = mj;
@@ -70,12 +59,11 @@ export class Cell {
       const a = m.mesh_vertadr[mesh], k = m.mesh_vertnum[mesh];
       return { g, v: Float32Array.from(m.mesh_vert.subarray(3 * a, 3 * (a + k))) };
     }));
-    const c = M.crate, [cs, sn] = yawCosSin(c);
-    this.crate = { kind: 'bin', x: c.pos[0], y: c.pos[1], cos: cs, sin: sn,
-                   ix: c.inner_half[0], iy: c.inner_half[1], floor: c.floor_z, rim: c.rim_z };
+    const T = M.table;
+    if (!T || !Array.isArray(T.x) || !Array.isArray(T.y) || ![...T.x, ...T.y, T.z].every(Number.isFinite)) throw new Error('the scene has no table (meta.table)');
+    this.table = { x0: T.x[0], x1: T.x[1], y0: T.y[0], y1: T.y[1], z: T.z };
     this.ticks = 0;
-    this.floorGeom = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM.value, 'table');
-    this.crateBody = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY.value, 'crate');
+    this.tableGeom = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM.value, 'table');
     this.isRobot = new Uint8Array(M.nbody);
     for (const b of this.R.robot_bodies || []) this.isRobot[b] = 1;
     this.forceBuf = new mj.DoubleBuffer(6);
@@ -198,12 +186,11 @@ export class Cell {
 
   partZ(i) { return this.d.xpos[3 * this.meta.parts[i].body + 2]; }
 
-  /** True while part i's centre is inside the crate's walls, from the floor (-0.01 m) to rim + rules.inside_above_rim. */
-  inside(i) {
-    const b = this.meta.parts[i].body, x = this.d.xpos, c = this.crate, r = this.cfg.rules;
-    const dx = x[3 * b] - c.x, dy = x[3 * b + 1] - c.y, z = x[3 * b + 2];
-    const lx = c.cos * dx + c.sin * dy, ly = -c.sin * dx + c.cos * dy;
-    return Math.abs(lx) <= c.ix && Math.abs(ly) <= c.iy && z >= c.floor - 0.01 && z <= c.rim + r.inside_above_rim;
+  /** True while part i's centre of mass is above the table top: inside its sides and higher than its surface. */
+  onTable(i) {
+    const b = this.meta.parts[i].body, x = this.d.xipos, T = this.table;
+    const px = x[3 * b], py = x[3 * b + 1], z = x[3 * b + 2];
+    return px >= T.x0 && px <= T.x1 && py >= T.y0 && py <= T.y1 && z >= T.z;
   }
 
   bottomZ(i) {
@@ -220,15 +207,15 @@ export class Cell {
     return lo;
   }
 
-  /** Contacts of one tick. `touch[i]`: part i touches a gripper body. For the part `target`: `left`, `right` (a left or
-   * right finger pad touches it) and `squeeze`, the cosine between the pads' contact normals pointing into it (-1:
-   * pressed from opposite sides, 1: from the same side; 1 when a side has no contact). `crateF`: the largest normal
-   * force (N) of a robot-vs-crate/table contact. */
+  /** Contacts of one tick. `touch[i]`: part i touches a gripper body. For the part `target`: `left`, `right` (a
+   * left or right finger pad touches it) and `squeeze`, the cosine between the pads' contact normals pointing into it
+   * (-1: pressed from opposite sides, 1: from the same side; 1 when a side has no contact). `tableF`: the largest
+   * normal force (N) of a robot-vs-table contact. */
   contacts(target = -1) {
     const { m, d, n } = this;
-    const touch = new Uint8Array(n), rob = this.isRobot, crate = this.crateBody, table = this.floorGeom;
+    const touch = new Uint8Array(n), rob = this.isRobot, table = this.tableGeom;
     const L = [0, 0, 0], R = [0, 0, 0];
-    let left = false, right = false, crateF = 0;
+    let left = false, right = false, tableF = 0;
     const con = d.contact;
     try {
       for (let k = 0, nc = d.ncon; k < nc; k++) {
@@ -242,10 +229,10 @@ export class Cell {
           nrm = [sg * f[0], sg * f[1], sg * f[2]];
         }
         c.delete();
-        if (ea >= 0 && ((rob[b1] && (b2 === crate || g2 === table)) || (rob[b2] && (b1 === crate || g1 === table)))) {
+        if (ea >= 0 && ((rob[b1] && g2 === table) || (rob[b2] && g1 === table))) {
           this.mj.mj_contactForce(m, d, k, this.forceBuf);
           const fz = Math.abs(this.forceBuf.GetView()[0]);
-          if (fz > crateF) crateF = fz;
+          if (fz > tableF) tableF = fz;
         }
         if (i1 >= 0 && this.active[i1] && this.isGrip[b2]) touch[i1] = 1;
         if (i2 >= 0 && this.active[i2] && this.isGrip[b1]) touch[i2] = 1;
@@ -264,7 +251,7 @@ export class Cell {
       const a = Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]), b = Math.sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]);
       if (a > 0 && b > 0) squeeze = (L[0] * R[0] + L[1] * R[1] + L[2] * R[2]) / (a * b);
     }
-    return { touch, left, right, squeeze, crateF };
+    return { touch, left, right, squeeze, tableF };
   }
 
   gripClosed() {
@@ -272,16 +259,16 @@ export class Cell {
   }
 
   /** What the rules read in one tick (`t`: try time, s). `com`: every part's centre of mass (3 per part, world);
-   * `inside`; for the target `T`: its body position `pos`, rotation `mat` (row-major 3x3) and velocity `vel` (6:
+   * `onTable`; for the target `T`: its body position `pos`, rotation `mat` (row-major 3x3) and velocity `vel` (6:
    * linear in world, angular in the body frame); the gripper contacts (`contacts(T)`); the tool point, the arm joints
    * and MuJoCo's reset count. */
   tick(t, T = -1, giveUp = false) {
     const { n, d } = this, P = this.meta.parts;
-    const com = new Float64Array(3 * n), inside = new Uint8Array(n);
+    const com = new Float64Array(3 * n), onTable = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const b = 3 * P[i].body;
       com[3 * i] = d.xipos[b]; com[3 * i + 1] = d.xipos[b + 1]; com[3 * i + 2] = d.xipos[b + 2];
-      inside[i] = this.active[i] && this.inside(i) ? 1 : 0;
+      onTable[i] = this.active[i] && this.onTable(i) ? 1 : 0;
     }
     const k = this.contacts(T);
     let pos = null, mat = null, vel = null;
@@ -294,8 +281,8 @@ export class Cell {
     const R = this.R, s3 = 3 * R.tcp_site, q = new Float64Array(6);
     for (let j = 0; j < 6; j++) q[j] = d.qpos[R.arm_joints_qpos[j]];
     const tcp = [d.site_xpos[s3], d.site_xpos[s3 + 1], d.site_xpos[s3 + 2]];
-    return { t, com, inside, pos, mat, vel, touch: k.touch, left: k.left, right: k.right, squeeze: k.squeeze,
-             crateF: k.crateF, giveUp, tcp, q, resets: this.resets || 0 };
+    return { t, com, onTable, pos, mat, vel, touch: k.touch, left: k.left, right: k.right, squeeze: k.squeeze,
+             tableF: k.tableF, giveUp, tcp, q, resets: this.resets || 0 };
   }
 
   proprio() {
@@ -317,6 +304,6 @@ export class Cell {
   monitorOptions(target) {
     const r = this.cfg.rules;
     return { target, push: this.push, rules: r, tryS: r.try_s,
-             crateHitForce: Number.isFinite(r.crate_hit_force) ? r.crate_hit_force : CRATE_HIT_FORCE };
+             tableHitForce: Number.isFinite(r.table_hit_force) ? r.table_hit_force : TABLE_HIT_FORCE };
   }
 }

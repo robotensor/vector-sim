@@ -1,12 +1,12 @@
-export const FAILURES = ['lifted', 'pinched', 'disturbed', 'timed_out'];
+export const FAILURES = ['lifted', 'pinched', 'dropped', 'disturbed', 'timed_out'];
 // a try that ends in a diverged simulation (MuJoCo reset itself); no verdict on the player
 export const PHYSICS_ERROR = 'physics_error';
 export const OUTCOMES = ['success', ...FAILURES];
 
 // The rule settings of a scene (meta.config.rules) when a key is missing.
 export const RULE_DEFAULTS = {
-  try_s: 120, pos_tol: 0.05, yaw_tol: 0.1, flat_tol: 0.2, hold_s: 0.5, rest_speed: 0.02, rest_spin: 0.3,
-  lift_dz: 0.015, pinch_cos: -0.5, disturb_m: 0.03, inside_above_rim: 0.6, crate_hit_force: 75,
+  try_s: 60, pos_tol: 0.05, yaw_tol: 0.1, flat_tol: 0.2, hold_s: 0.5, rest_speed: 0.02, rest_spin: 0.3,
+  lift_dz: 0.015, pinch_cos: -0.5, disturb_m: 0.03, table_hit_force: 75,
 };
 
 /** cos(x) by its Taylor series: only + - * /, so every JavaScript engine gives the same bits (Math.cos may not). */
@@ -51,7 +51,7 @@ export function goalState(s, P) {
 }
 
 /** The verdict of one try, tick by tick. Failures are checked first, in this order: physics_error, pinched, lifted,
- * disturbed; then success; then timed_out at the time limit (or when the player gives up). */
+ * dropped, disturbed; then success; then timed_out at the time limit (or when the player gives up). */
 export class PushMonitor {
   constructor(first, o) {
     this.o = o;
@@ -61,7 +61,7 @@ export class PushMonitor {
     if (this.target !== this.P.target) throw new Error(`the try's target ${this.target} is not the scene's ${this.P.target}`);
     const r = (this.r = ruleSettings(o.rules));
     this.tryS = Number.isFinite(o.tryS) ? o.tryS : r.try_s;
-    const n = first.inside.length;
+    const n = first.onTable.length;
     this.n = n;
     this.com0 = Float64Array.from(first.com);
     this.z0 = first.com[3 * this.target + 2];
@@ -76,7 +76,7 @@ export class PushMonitor {
     this.lastQ = first.q ? Float64Array.from(first.q) : null;
     this.tcpPath = 0;
     this.jointPath = 0;
-    this.crateHits = 0;
+    this.tableHits = 0;
     this.maxMove = 0;
     this.maxLift = 0;
     this.last = null;
@@ -91,7 +91,7 @@ export class PushMonitor {
     if (s.tcp) this.lastTcp = s.tcp.slice();
     if (s.q && this.lastQ) for (let k = 0; k < 6; k++) this.jointPath += Math.abs(s.q[k] - this.lastQ[k]);
     if (s.q) this.lastQ = Float64Array.from(s.q);
-    if (s.crateF > o.crateHitForce) this.crateHits++;
+    if (s.tableF > o.tableHitForce) this.tableHits++;
     const lift = s.com[3 * T + 2] - this.z0;
     if (lift > this.maxLift) this.maxLift = lift;
     let moved = -1, move2 = 0;
@@ -108,7 +108,7 @@ export class PushMonitor {
     if ((s.resets || 0) !== this.resets0) return this._end(s, PHYSICS_ERROR, T, 'the simulation diverged and was reset');
     if (s.left && s.right && s.squeeze <= r.pinch_cos) return this._end(s, 'pinched', T, 'both finger pads pressed the target from opposite sides');
     if (lift > r.lift_dz) return this._end(s, 'lifted', T, `the target rose ${Math.round(1000 * lift)} mm`);
-    for (let i = 0; i < n; i++) if (!s.inside[i]) return this._end(s, 'disturbed', i, i === T ? 'the target left the crate' : `part ${i} left the crate`);
+    for (let i = 0; i < n; i++) if (!s.onTable[i]) return this._end(s, 'dropped', i, i === T ? 'the target fell off the table' : `part ${i} fell off the table`);
     if (moved >= 0 && move2 > r.disturb_m * r.disturb_m)
       return this._end(s, 'disturbed', moved, `part ${moved} moved ${Math.round(1000 * move)} mm`);
 
@@ -127,12 +127,12 @@ export class PushMonitor {
     return { outcome, t: s.t, part: part === undefined ? null : part, detail, ...this.metrics() };
   }
 
-  /** Per-try metrics: the tool point's path (m), the sum of |dq| of the 6 arm joints (rad), ticks of crate hits, the
-   * largest move of another part (m), the target's largest rise (m) and, at the last tick, its distance (m) and yaw
-   * error (rad, modulo its symmetry) to the goal. */
+  /** Per-try metrics: the tool point's path (m), the sum of |dq| of the 6 arm joints (rad), ticks of table hits, the
+   * largest move of another part (m), the target's largest rise (m) and, at the last tick, its distance (m) and
+   * yaw error (rad, modulo its symmetry) to the goal. */
   metrics() {
     const g = this.last, sym = Math.max(1, this.P.sym | 0);
-    return { tcp_path_m: r6(this.tcpPath), joint_path_rad: r6(this.jointPath), crate_hits: this.crateHits,
+    return { tcp_path_m: r6(this.tcpPath), joint_path_rad: r6(this.jointPath), table_hits: this.tableHits,
              max_move_m: r6(this.maxMove), max_lift_m: r6(Math.max(0, this.maxLift)),
              goal_dist_m: g ? r6(Math.sqrt(g.dx * g.dx + g.dy * g.dy)) : null,
              goal_yaw_rad: g && g.wn > 0 ? r6(Math.abs(Math.atan2(Math.sqrt(Math.max(0, 1 - g.yawCos * g.yawCos)), g.yawCos)) / sym) : null };
