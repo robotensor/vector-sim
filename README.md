@@ -21,7 +21,6 @@ Scenes, assets and task limits come from vector-env; this package only runs them
 | skill | engine |
 |---|---|
 | `bin-picking` | [js/skills/bin-picking/README.md](js/skills/bin-picking/README.md) |
-| `dexterous-hands` | [js/skills/dexterous-hands/README.md](js/skills/dexterous-hands/README.md) |
 
 ## Imports
 
