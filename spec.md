@@ -13,7 +13,8 @@ repository; each skill's engine has its own spec next to its code (`js/skills/<s
 | `scripts/setup.sh` | `npm ci` in `js/` |
 | `README.md`, `spec.md`, `LICENSE`, `.nvmrc`, `.gitignore` | the repository |
 
-Skills: `bin-picking` (`js/skills/bin-picking/`).
+Skills: `bin-picking` (`js/skills/bin-picking/`), `clutter-push` (`js/skills/clutter-push/`). A skill holds only the
+folders it uses: `clutter-push` has `src/` and `test/`.
 
 There is no `js/src/`, `js/bin/`, `js/tools/` and no test file directly in `js/skills/`. Shared files name no
 skill, except the compatibility entries of `js/package.json` (section 2).
@@ -60,6 +61,9 @@ was `bin-picking-expert-r1` of vector-miner; it installed vector-env and vector-
 
 Moving code between folders changes no result: the same scene and rows give bit-equal states, hashes, verdicts
 and `simPin()` before and after. Each skill's spec lists what must stay byte-identical.
+
+Adding a skill changes no other skill: its files, results and `simPin()` stay as they were. A skill copies the code
+it needs from another rather than importing it.
 
 `meta.fill.bury.undo_failed` (0.2.0) only acts when a bury's last try fails: a scene without it, and a scene whose
 bury succeeded, fills to the same state as before.

@@ -21,6 +21,7 @@ Scenes, assets and task limits come from vector-env; this package only runs them
 | skill | engine |
 |---|---|
 | `bin-picking` | [js/skills/bin-picking/README.md](js/skills/bin-picking/README.md) |
+| `clutter-push` | [js/skills/clutter-push/README.md](js/skills/clutter-push/README.md) |
 
 ## Imports
 
@@ -28,6 +29,7 @@ Scenes, assets and task limits come from vector-env; this package only runs them
 import { Cell, Episode } from '@vector/sim';             // the bin-picking engine
 import { mujoco, bundleFiles } from '@vector/sim/node.js'; // one file of the bin-picking engine
 import { TryMonitor } from '@vector/sim/skills/bin-picking/src/rules.js';
+import { Cell as PushCell } from '@vector/sim/skills/clutter-push/src/index.js'; // the clutter-push engine
 ```
 
 - `@vector/sim` and `@vector/sim/<file>.js` are the bin-picking engine (`js/skills/bin-picking/src/`).
