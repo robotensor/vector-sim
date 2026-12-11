@@ -43,7 +43,7 @@ test('hand shapes: canonical passes, out-of-range ones are refused', () => {
   const t = lopsided.middle.seg.reduce((x, y) => x + y);
   lopsided.middle.seg = [0.7 * t, 0.2 * t, 0.1 * t];
   assert.match(shapeProblem(lopsided), /middle bone 1 is out of proportion/);
-  // bone parts as a camera tracker measures an open hand (short first bones, long tips), each finger at its length
+  // bone parts as a hand tracker measures an open hand (short first bones, long tips), each finger at its length
   const tracked = structuredClone(s);
   const parts = { thumb: [3.6, 2.6, 2.4], index: [2.2, 2.2, 2.6], middle: [2.8, 2.8, 3.2], ring: [1.9, 2.9, 2.4], pinky: [2.2, 2.4, 1.7] };
   for (const [f, p] of Object.entries(parts)) {
